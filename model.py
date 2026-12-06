@@ -637,3 +637,183 @@ def mask_noise(x, p, rng):
 
     return np.asarray(corrupted, dtype=np.float64)
 
+# Step 10 - dae_loss_grads
+def dae_loss_grads(dae, x_noisy, target, kind, l1=0.0):
+    """
+    Compute the denoising auto-encoder reconstruction loss and gradients.
+
+    The corrupted input is passed through an encoder, followed by a
+    decoder that reconstructs the original clean input.
+
+    Reconstruction strategies:
+        - "rectifier" and "softplus":
+            Softplus reconstruction activation with squared error.
+        - "tanh":
+            Sigmoid reconstruction activation with binary cross-entropy.
+
+    An optional L1 penalty is applied to the hidden representations.
+
+    Parameters
+    ----------
+    dae : dict
+        Auto-encoder parameters containing:
+        - "W": Encoder weight matrix of shape (d_in, d_h).
+        - "b": Encoder bias vector of shape (d_h,).
+        - "s": Hidden-layer sign vector of shape (d_h,).
+        - "W_dec": Decoder weight matrix of shape (d_h, d_in).
+        - "b_dec": Decoder bias vector of shape (d_in,).
+
+    x_noisy : array_like
+        Corrupted input data of shape (n, d_in).
+
+    target : array_like
+        Original clean input data of shape (n, d_in).
+
+    kind : str
+        Hidden activation function: "rectifier", "softplus", or "tanh".
+
+    l1 : float, optional
+        Coefficient of the L1 penalty on hidden activations.
+        Defaults to 0.0.
+
+    Returns
+    -------
+    loss : float
+        Mean reconstruction loss over all examples, excluding the L1 penalty.
+
+    grads : dict
+        Gradients of the reconstruction loss plus L1 penalty:
+        - "W": Encoder weight gradients.
+        - "b": Encoder bias gradients.
+        - "W_dec": Decoder weight gradients.
+        - "b_dec": Decoder bias gradients.
+    """
+    # Convert inputs to float64 arrays.
+    x_noisy = np.asarray(x_noisy, dtype=np.float64)
+    target = np.asarray(target, dtype=np.float64)
+
+    # Retrieve encoder and decoder parameters.
+    W = dae["W"]
+    b = dae["b"]
+    s = dae["s"]
+    W_dec = dae["W_dec"]
+    b_dec = dae["b_dec"]
+
+    # Number of training examples.
+    n = x_noisy.shape[0]
+
+    # ---------------------------------------------------------
+    # 1. Encoder forward pass.
+    # ---------------------------------------------------------
+
+    # Calculate the encoder's total input.
+    a = x_noisy @ W + b
+
+    # Apply the selected hidden activation function.
+    activation, d_activation = activate(a, kind)
+
+    # Apply the hidden-layer sign vector.
+    h = s * activation
+
+    # ---------------------------------------------------------
+    # 2. Decoder forward pass.
+    # ---------------------------------------------------------
+
+    # Calculate the decoder's linear output.
+    z = h @ W_dec + b_dec
+
+    # Compute sigmoid(z) using a numerically stable formulation.
+    sigmoid_z = np.empty_like(z, dtype=np.float64)
+
+    positive = z >= 0.0
+
+    # Stable sigmoid for non-negative inputs.
+    sigmoid_z[positive] = (
+        1.0 / (1.0 + np.exp(-z[positive]))
+    )
+
+    # Stable sigmoid for negative inputs.
+    exp_z = np.exp(z[~positive])
+    sigmoid_z[~positive] = (
+        exp_z / (1.0 + exp_z)
+    )
+
+    # ---------------------------------------------------------
+    # 3. Reconstruction loss and decoder gradient.
+    # ---------------------------------------------------------
+
+    if kind == "tanh":
+
+        # Sigmoid reconstruction uses binary cross-entropy.
+        # Compute it directly from logits for numerical stability.
+        reconstruction_loss = np.sum(
+            np.logaddexp(0.0, z) - target * z,
+            axis=1
+        )
+
+        # Gradient of binary cross-entropy with respect to z.
+        dz = sigmoid_z - target
+
+    else:
+
+        # Rectifier and softplus use softplus reconstruction.
+        reconstruction = np.logaddexp(0.0, z)
+
+        # Calculate squared reconstruction error.
+        difference = reconstruction - target
+
+        reconstruction_loss = np.sum(
+            difference ** 2,
+            axis=1
+        )
+
+        # Gradient of squared error with respect to z.
+        dz = (
+            2.0 * difference * sigmoid_z
+        )
+
+    # Mean reconstruction loss over all examples.
+    loss = float(np.mean(reconstruction_loss))
+
+    # Average decoder gradients over the batch.
+    dz /= n
+
+    # Gradient of decoder weights.
+    dW_dec = h.T @ dz
+
+    # Gradient of decoder biases.
+    db_dec = np.sum(dz, axis=0)
+
+    # ---------------------------------------------------------
+    # 4. Backpropagation through the encoder.
+    # ---------------------------------------------------------
+
+    # Propagate the decoder gradient to hidden activations.
+    dh = dz @ W_dec.T
+
+    # Add the gradient of the L1 activation penalty.
+    dh += (l1 / n) * np.sign(h)
+
+    # Account for the hidden-layer sign vector and
+    # the derivative of the activation function.
+    da = dh * s * d_activation
+
+    # Gradient of encoder weights.
+    dW = x_noisy.T @ da
+
+    # Gradient of encoder biases.
+    db = np.sum(da, axis=0)
+
+    # ---------------------------------------------------------
+    # 5. Return all parameter gradients.
+    # ---------------------------------------------------------
+
+    grads = {
+        "W": dW,
+        "b": db,
+        "W_dec": dW_dec,
+        "b_dec": db_dec
+    }
+
+    return loss, grads
+

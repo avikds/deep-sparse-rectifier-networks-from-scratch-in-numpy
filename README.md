@@ -19,6 +19,7 @@ python scaffold.py
 - [x] **7.** train_supervised
 - [x] **8.** error_rate
 - [x] **9.** mask_noise
+- [x] **10.** dae_loss_grads
 
 ---
 
