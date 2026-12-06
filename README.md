@@ -18,6 +18,7 @@ python scaffold.py
 - [x] **6.** mlp_backward
 - [x] **7.** train_supervised
 - [x] **8.** error_rate
+- [x] **9.** mask_noise
 
 ---
 

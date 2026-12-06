@@ -603,3 +603,37 @@ def error_rate(params, x, y, kind):
     # Calculate the fraction of incorrect predictions.
     return float(np.mean(predictions != y))
 
+# Step 9 - mask_noise
+def mask_noise(x, p, rng):
+    """
+    Apply masking noise to an input array.
+
+    Each entry is independently set to zero with probability p.
+    Entries that are not masked retain their original values.
+
+    Parameters
+    ----------
+    x : array_like
+        Input array of any shape.
+    p : float
+        Probability of masking each entry.
+    rng : numpy.random.Generator
+        Random number generator used to generate the masking pattern.
+
+    Returns
+    -------
+    numpy.ndarray
+        A new float64 array with the same shape as x, containing
+        the corrupted input.
+    """
+    # Convert the input to float64 without modifying the original.
+    x_array = np.asarray(x, dtype=np.float64)
+
+    # Generate masking decisions using exactly one random draw.
+    mask = rng.random(x_array.shape) < p
+
+    # Set masked entries to zero and preserve all other values.
+    corrupted = np.where(mask, 0.0, x_array)
+
+    return np.asarray(corrupted, dtype=np.float64)
+
