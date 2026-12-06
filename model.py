@@ -1009,3 +1009,100 @@ def pretrain_stack(params, x, kind, lr, epochs, p=0.25, l1=0.0,
 
     return all_costs
 
+# Step 12 - linear_piece
+def linear_piece(params, x):
+    """
+    Compute the affine transformation of a rectifier network
+    in the linear region containing the given input.
+
+    For a fixed input, the active rectifier units are identified
+    using their pre-activation values. The network is then expressed as:
+
+        logits = x @ A + c
+
+    This affine transformation remains valid for inputs that preserve
+    exactly the same activation pattern.
+
+    Parameters
+    ----------
+    params : dict
+        Network parameters containing:
+        - "W": List of weight matrices, including the output layer.
+        - "b": List of bias vectors, including the output layer.
+        - "s": List of hidden-layer sign vectors.
+
+    x : array_like
+        A single input example represented as a 1-D array
+        of shape (d,).
+
+    Returns
+    -------
+    A : numpy.ndarray
+        Equivalent weight matrix of shape (d, n_classes).
+
+    c : numpy.ndarray
+        Equivalent bias vector of shape (n_classes,).
+
+    Notes
+    -----
+    The active units are those whose total input is strictly
+    greater than zero. Units with a total input of exactly zero
+    are treated as inactive.
+    """
+    # Convert the input to a float64 NumPy array.
+    x = np.asarray(x, dtype=np.float64)
+
+    # Retrieve network parameters.
+    W = params["W"]
+    b = params["b"]
+    s = params["s"]
+
+    # Input dimension.
+    d = x.shape[0]
+
+    # Initialize the affine transformation:
+    # hidden representation = x @ A + c.
+    A = np.eye(d, dtype=np.float64)
+    c = np.zeros(d, dtype=np.float64)
+
+    # Track the actual network output for the given input.
+    h = x.copy()
+
+    # ---------------------------------------------------------
+    # 1. Propagate through the hidden rectifier layers.
+    # ---------------------------------------------------------
+
+    for i in range(len(s)):
+
+        # Calculate the total input to the current hidden layer.
+        a = h @ W[i] + b[i]
+
+        # Identify active units (strictly positive total input).
+        active = (a > 0.0).astype(np.float64)
+
+        # Apply the hidden-layer sign vector.
+        # Inactive units contribute zero.
+        q = s[i] * active
+
+        # Update the equivalent affine weight matrix.
+        A = (A @ W[i]) * q[np.newaxis, :]
+
+        # Update the equivalent affine bias vector.
+        c = (c @ W[i] + b[i]) * q
+
+        # Compute the actual hidden output for the given input.
+        h = a * q
+
+    # ---------------------------------------------------------
+    # 2. Incorporate the final linear output layer.
+    # ---------------------------------------------------------
+
+    # Transform the accumulated affine weights through
+    # the final output-layer weight matrix.
+    A = A @ W[-1]
+
+    # Incorporate the final output-layer bias.
+    c = c @ W[-1] + b[-1]
+
+    return A, c
+

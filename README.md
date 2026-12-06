@@ -21,6 +21,7 @@ python scaffold.py
 - [x] **9.** mask_noise
 - [x] **10.** dae_loss_grads
 - [x] **11.** pretrain_stack
+- [x] **12.** linear_piece
 
 ---
 
