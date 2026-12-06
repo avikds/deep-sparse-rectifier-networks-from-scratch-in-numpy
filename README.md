@@ -20,6 +20,7 @@ python scaffold.py
 - [x] **8.** error_rate
 - [x] **9.** mask_noise
 - [x] **10.** dae_loss_grads
+- [x] **11.** pretrain_stack
 
 ---
 

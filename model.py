@@ -817,3 +817,195 @@ def dae_loss_grads(dae, x_noisy, target, kind, l1=0.0):
 
     return loss, grads
 
+# Step 11 - pretrain_stack
+def pretrain_stack(params, x, kind, lr, epochs, p=0.25, l1=0.0,
+                   batch=10, seed=0):
+    """
+    Perform greedy layer-wise denoising auto-encoder pre-training.
+
+    Each hidden layer is pretrained independently to reconstruct
+    its clean input from a corrupted version using masking noise.
+
+    The trained encoder weights and biases directly initialize
+    the corresponding hidden layers of the main network.
+
+    Parameters
+    ----------
+    params : dict
+        Network parameters containing:
+        - "W": List of weight matrices.
+        - "b": List of bias vectors.
+        - "s": List of hidden-layer sign vectors.
+
+    x : array_like
+        Input training data of shape (n, d).
+
+    kind : str
+        Hidden activation function: "rectifier", "softplus", or "tanh".
+
+    lr : float
+        Constant learning rate for auto-encoder training.
+
+    epochs : int
+        Number of training epochs for each auto-encoder.
+
+    p : float, optional
+        Probability of masking each input entry. Defaults to 0.25.
+
+    l1 : float, optional
+        Coefficient of the L1 penalty on hidden activations.
+        Defaults to 0.0.
+
+    batch : int, optional
+        Number of examples in each mini-batch. Defaults to 10.
+
+    seed : int, optional
+        Random seed for reproducible initialization and training.
+        Defaults to 0.
+
+    Returns
+    -------
+    list of list of float
+        One list per hidden layer, containing the mean reconstruction
+        cost for each epoch. Mini-batch costs are weighted by their
+        respective batch sizes.
+    """
+    # Initialize the random number generator.
+    rng = np.random.default_rng(seed)
+
+    # Convert the input data to float64.
+    # These are the clean inputs for the first hidden layer.
+    inp = np.asarray(x, dtype=np.float64)
+
+    # Store the reconstruction costs for every hidden layer.
+    all_costs = []
+
+    # Pretrain hidden layers from bottom to top.
+    # The output layer is intentionally excluded.
+    for i in range(len(params["s"])):
+
+        # -------------------------------------------------
+        # 1. Construct the denoising auto-encoder.
+        # -------------------------------------------------
+
+        # Reuse the actual encoder parameters from the network.
+        # Updates to these arrays will directly modify params.
+        W = params["W"][i]
+        b = params["b"][i]
+        s = params["s"][i]
+
+        # Determine the encoder input and hidden dimensions.
+        d_in, d_h = W.shape
+
+        # Initialize the decoder using the specified uniform range.
+        r = np.sqrt(6.0 / (d_in + d_h))
+
+        W_dec = rng.uniform(
+            -r,
+            r,
+            size=(d_h, d_in)
+        )
+
+        # Initialize decoder biases to zero.
+        b_dec = np.zeros(d_in, dtype=np.float64)
+
+        # Build the auto-encoder parameter dictionary.
+        dae = {
+            "W": W,
+            "b": b,
+            "s": s,
+            "W_dec": W_dec,
+            "b_dec": b_dec
+        }
+
+        # -------------------------------------------------
+        # 2. Prepare the clean reconstruction target.
+        # -------------------------------------------------
+
+        if i == 0:
+            # The first layer reconstructs the original input.
+            target = inp.copy()
+
+        elif kind == "tanh":
+            # Convert tanh representations from [-1, 1] to [0, 1].
+            target = (inp + 1.0) / 2.0
+
+        else:
+            # Use unsigned representations for rectifier
+            # and softplus networks.
+            target = np.abs(inp)
+
+        # Store the reconstruction cost for each epoch.
+        layer_costs = []
+
+        # -------------------------------------------------
+        # 3. Train the current auto-encoder.
+        # -------------------------------------------------
+
+        for epoch in range(epochs):
+
+            # Randomly shuffle the current layer's examples.
+            order = rng.permutation(len(inp))
+
+            # Accumulate the total reconstruction cost.
+            total_cost = 0.0
+
+            # Process the examples in mini-batches.
+            for k in range(0, len(inp), batch):
+
+                # Select the current mini-batch indices.
+                idx = order[k:k + batch]
+
+                # Obtain the corrupted inputs using masking noise.
+                x_noisy = mask_noise(inp[idx], p, rng)
+
+                # Calculate reconstruction loss and gradients.
+                loss, grads = dae_loss_grads(
+                    dae,
+                    x_noisy,
+                    target[idx],
+                    kind,
+                    l1=l1
+                )
+
+                # Accumulate the reconstruction cost,
+                # weighted by the number of examples in this batch.
+                total_cost += loss * len(idx)
+
+                # Update encoder weights in place.
+                dae["W"] -= lr * grads["W"]
+
+                # Update encoder biases in place.
+                dae["b"] -= lr * grads["b"]
+
+                # Update decoder weights in place.
+                dae["W_dec"] -= lr * grads["W_dec"]
+
+                # Update decoder biases in place.
+                dae["b_dec"] -= lr * grads["b_dec"]
+
+            # Calculate the mean reconstruction cost for this epoch.
+            mean_cost = total_cost / len(inp)
+
+            layer_costs.append(float(mean_cost))
+
+        # Store the training history for this hidden layer.
+        all_costs.append(layer_costs)
+
+        # -------------------------------------------------
+        # 4. Generate clean representations for the next layer.
+        # -------------------------------------------------
+
+        # Calculate the current layer's total input using
+        # the updated encoder weights and biases.
+        a = inp @ dae["W"] + dae["b"]
+
+        # Apply the selected hidden activation function.
+        h, _ = activate(a, kind)
+
+        # Apply the hidden-layer sign vector.
+        # These clean outputs become the next layer's inputs.
+        inp = dae["s"] * h
+
+    return all_costs
+
