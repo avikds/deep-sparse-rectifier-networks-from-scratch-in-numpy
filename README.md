@@ -16,6 +16,7 @@ python scaffold.py
 - [x] **4.** hidden_sparsity
 - [x] **5.** softmax_nll
 - [x] **6.** mlp_backward
+- [x] **7.** train_supervised
 
 ---
 

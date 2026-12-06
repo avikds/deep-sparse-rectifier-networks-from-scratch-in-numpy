@@ -433,3 +433,134 @@ def mlp_backward(params, cache, dlogits, kind, l1=0.0):
         "b": db
     }
 
+# Step 7 - train_supervised
+def train_supervised(params, x, y, kind, lr, epochs, l1=0.0, batch=10, seed=0):
+    """
+    Train a neural network using mini-batch stochastic gradient descent.
+
+    The training procedure uses:
+        - Softmax negative log-likelihood for classification.
+        - An optional L1 penalty on hidden-layer activations.
+        - A constant learning rate.
+        - Randomly shuffled mini-batches for every epoch.
+
+    Network parameters are updated in place.
+
+    Parameters
+    ----------
+    params : dict
+        Network parameters containing:
+        - "W": List of weight matrices.
+        - "b": List of bias vectors.
+        - "s": List of hidden-layer sign vectors.
+
+    x : array_like
+        Training inputs of shape (n, d).
+
+    y : array_like
+        Integer class labels of shape (n,).
+
+    kind : str
+        Hidden activation function: "tanh", "softplus", or "rectifier".
+
+    lr : float
+        Constant learning rate used for gradient updates.
+
+    epochs : int
+        Number of complete passes through the training dataset.
+
+    l1 : float, optional
+        Coefficient of the L1 penalty on hidden activations.
+        Defaults to 0.0.
+
+    batch : int, optional
+        Number of examples in each mini-batch. Defaults to 10.
+        The final mini-batch may contain fewer examples.
+
+    seed : int, optional
+        Random seed for reproducible mini-batch shuffling.
+        Defaults to 0.
+
+    Returns
+    -------
+    list of float
+        Mean softmax classification loss for each epoch.
+        The reported loss does not include the L1 penalty.
+    """
+    # Convert training data to NumPy arrays.
+    x = np.asarray(x, dtype=np.float64)
+    y = np.asarray(y, dtype=np.int64)
+
+    # Initialize the random number generator.
+    rng = np.random.default_rng(seed)
+
+    # Number of training examples.
+    n = len(x)
+
+    # Store the mean classification loss for each epoch.
+    epoch_losses = []
+
+    # Perform the requested number of training epochs.
+    for epoch in range(epochs):
+
+        # Randomly shuffle the training example indices.
+        order = rng.permutation(n)
+
+        # Accumulate the total classification loss for this epoch.
+        total_loss = 0.0
+
+        # Process the training data in mini-batches.
+        for k in range(0, n, batch):
+
+            # Select the indices for the current mini-batch.
+            indices = order[k:k + batch]
+
+            # Extract the current mini-batch.
+            xb = x[indices]
+            yb = y[indices]
+
+            # -------------------------------------------------
+            # 1. Forward propagation.
+            # -------------------------------------------------
+            logits, cache = mlp_forward(params, xb, kind)
+
+            # -------------------------------------------------
+            # 2. Compute softmax negative log-likelihood.
+            # -------------------------------------------------
+            loss, dlogits = softmax_nll(logits, yb)
+
+            # Accumulate the classification loss weighted
+            # by the number of examples in the mini-batch.
+            total_loss += loss * len(indices)
+
+            # -------------------------------------------------
+            # 3. Backpropagation with the L1 penalty.
+            # -------------------------------------------------
+            grads = mlp_backward(
+                params,
+                cache,
+                dlogits,
+                kind,
+                l1=l1
+            )
+
+            # -------------------------------------------------
+            # 4. Update weights and biases using SGD.
+            # -------------------------------------------------
+            for i in range(len(params["W"])):
+
+                # Update the weight matrix in place.
+                params["W"][i] -= lr * grads["W"][i]
+
+                # Update the bias vector in place.
+                params["b"][i] -= lr * grads["b"][i]
+
+        # Calculate the mean classification loss over
+        # all training examples in the current epoch.
+        mean_epoch_loss = total_loss / n
+
+        # Store the epoch loss as a Python float.
+        epoch_losses.append(float(mean_epoch_loss))
+
+    return epoch_losses
+
