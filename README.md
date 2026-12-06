@@ -11,6 +11,7 @@ python scaffold.py
 ## Steps
 
 - [x] **1.** activate
+- [x] **2.** init_mlp
 
 ---
 

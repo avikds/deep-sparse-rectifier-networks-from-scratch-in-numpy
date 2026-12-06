@@ -74,3 +74,66 @@ def activate(a, kind):
         np.asarray(dh, dtype=np.float64)
     )
 
+# Step 2 - init_mlp
+def init_mlp(sizes, kind, rng):
+    """
+    Initialize the parameters of a fully connected neural network.
+
+    Parameters
+    ----------
+    sizes : list or tuple of int
+        Number of units in each layer, from input to output.
+    kind : str
+        Hidden activation type: "rectifier", "tanh", or "softplus".
+    rng : numpy.random.Generator
+        Random number generator used to initialize the weights.
+
+    Returns
+    -------
+    dict
+        A dictionary containing:
+        - "W": List of weight matrices, one per layer.
+        - "b": List of zero-initialized bias vectors, one per layer.
+        - "s": List of sign vectors, one per hidden layer.
+    """
+    if kind not in ("rectifier", "tanh", "softplus"):
+        raise ValueError(f"Unsupported activation kind: {kind!r}")
+
+    W = []
+    b = []
+    s = []
+
+    # Initialize weights and biases layer by layer.
+    for n_in, n_out in zip(sizes[:-1], sizes[1:]):
+
+        # Xavier-style uniform initialization.
+        r = np.sqrt(6.0 / (n_in + n_out))
+
+        W.append(
+            rng.uniform(-r, r, size=(n_in, n_out))
+        )
+
+        # Initialize biases to zero.
+        b.append(
+            np.zeros(n_out, dtype=np.float64)
+        )
+
+    # Initialize sign vectors for hidden layers only.
+    for d in sizes[1:-1]:
+
+        # All hidden units have positive signs by default.
+        signs = np.ones(d, dtype=np.float64)
+
+        if kind == "rectifier":
+            # First half of rectifier units have positive signs.
+            # Remaining units have negative signs.
+            signs[d // 2:] = -1.0
+
+        s.append(signs)
+
+    return {
+        "W": W,
+        "b": b,
+        "s": s
+    }
+
