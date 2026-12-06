@@ -308,3 +308,128 @@ def softmax_nll(logits, y):
 
     return loss, dlogits
 
+# Step 6 - mlp_backward
+def mlp_backward(params, cache, dlogits, kind, l1=0.0):
+    """
+    Perform backpropagation through the network and compute gradients
+    of the mean data loss combined with the L1 activation penalty.
+
+    The objective is:
+
+        J = loss + (l1 / n) * sum(|hidden activations|)
+
+    where the sum includes every example and every hidden unit
+    across all hidden layers.
+
+    Parameters
+    ----------
+    params : dict
+        Network parameters containing:
+        - "W": List of weight matrices.
+        - "b": List of bias vectors.
+        - "s": List of hidden-layer sign vectors.
+
+    cache : dict
+        Intermediate values returned by mlp_forward():
+        - "x": Input data.
+        - "a": List of hidden-layer total inputs.
+        - "h": List of hidden-layer outputs after applying signs.
+
+    dlogits : numpy.ndarray
+        Gradient of the mean data loss with respect to the output logits,
+        having shape (n, n_classes).
+
+    kind : str
+        Hidden activation function: "tanh", "softplus", or "rectifier".
+
+    l1 : float, optional
+        Coefficient of the L1 penalty on hidden activations.
+        Defaults to 0.0.
+
+    Returns
+    -------
+    dict
+        Dictionary containing:
+        - "W": Gradients for all weight matrices.
+        - "b": Gradients for all bias vectors.
+
+        Each gradient has the same shape as its corresponding parameter.
+    """
+    # Retrieve network parameters and cached values.
+    W = params["W"]
+    b = params["b"]
+    s = params["s"]
+
+    x = cache["x"]
+    a_list = cache["a"]
+    h_list = cache["h"]
+
+    # Number of training examples in the batch.
+    n = x.shape[0]
+
+    # Number of layers, including the output layer.
+    n_layers = len(W)
+
+    # Initialize gradient lists with the required number of layers.
+    dW = [None] * n_layers
+    db = [None] * n_layers
+
+    # ---------------------------------------------------------
+    # 1. Backpropagation through the linear output layer.
+    # ---------------------------------------------------------
+
+    # Gradient of the output-layer weights.
+    dW[-1] = h_list[-1].T @ dlogits
+
+    # Gradient of the output-layer biases.
+    db[-1] = np.sum(dlogits, axis=0)
+
+    # Propagate the gradient back to the final hidden layer.
+    dh = dlogits @ W[-1].T
+
+    # ---------------------------------------------------------
+    # 2. Backpropagation through the hidden layers.
+    # ---------------------------------------------------------
+
+    for i in reversed(range(n_layers - 1)):
+
+        # Retrieve the current hidden layer's total inputs
+        # and outputs after applying the sign vector.
+        a = a_list[i]
+        h = h_list[i]
+
+        # Calculate the derivative of the activation function.
+        _, da_activation = activate(a, kind)
+
+        # Gradient contributed by the L1 activation penalty.
+        # np.sign(0.0) = 0.0, as required by the instructions.
+        dl1 = (l1 / n) * np.sign(h)
+
+        # Combine the gradient from the next layer with
+        # the gradient contributed by the L1 penalty.
+        dh_total = dh + dl1
+
+        # Account for the hidden-layer sign vector and
+        # the derivative of the activation function.
+        da = dh_total * s[i] * da_activation
+
+        # Retrieve the input to the current hidden layer.
+        if i == 0:
+            h_prev = x
+        else:
+            h_prev = h_list[i - 1]
+
+        # Gradient of the current hidden-layer weights.
+        dW[i] = h_prev.T @ da
+
+        # Gradient of the current hidden-layer biases.
+        db[i] = np.sum(da, axis=0)
+
+        # Propagate the gradient to the preceding layer.
+        dh = da @ W[i].T
+
+    return {
+        "W": dW,
+        "b": db
+    }
+
