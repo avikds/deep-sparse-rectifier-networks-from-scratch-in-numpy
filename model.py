@@ -137,3 +137,79 @@ def init_mlp(sizes, kind, rng):
         "s": s
     }
 
+# Step 3 - mlp_forward
+def mlp_forward(params, x, kind):
+    """
+    Perform the forward pass through a fully connected neural network.
+
+    Each hidden layer applies the specified activation function and
+    multiplies its output by the corresponding sign vector.
+
+    The output layer is linear and returns logits without applying softmax.
+
+    Parameters
+    ----------
+    params : dict
+        Network parameters containing:
+        - "W": List of weight matrices.
+        - "b": List of bias vectors.
+        - "s": List of hidden-layer sign vectors.
+    x : array_like
+        Input data of shape (n, d), where n is the number of examples
+        and d is the number of input features.
+    kind : str
+        Hidden activation function: "tanh", "softplus", or "rectifier".
+
+    Returns
+    -------
+    logits : numpy.ndarray
+        Output logits of shape (n, n_classes).
+    cache : dict
+        Intermediate values required for backpropagation:
+        - "x": Input data converted to float64.
+        - "a": List of hidden-layer total inputs before activation.
+        - "h": List of hidden-layer outputs after applying signs.
+    """
+    # Convert input data to float64.
+    x = np.asarray(x, dtype=np.float64)
+
+    # Retrieve network parameters.
+    W = params["W"]
+    b = params["b"]
+    s = params["s"]
+
+    # Store intermediate values for backpropagation.
+    a_list = []
+    h_list = []
+
+    # Initialize the output of the input layer.
+    h = x
+
+    # Forward propagation through all hidden layers.
+    for i in range(len(W) - 1):
+
+        # Calculate the total input to the current hidden layer.
+        a = h @ W[i] + b[i]
+
+        # Apply the specified activation function.
+        activation, _ = activate(a, kind)
+
+        # Apply the hidden-layer sign vector.
+        h = activation * s[i]
+
+        # Store intermediate values for backpropagation.
+        a_list.append(a)
+        h_list.append(h)
+
+    # Compute logits using the final linear output layer.
+    logits = h @ W[-1] + b[-1]
+
+    # Construct the cache dictionary.
+    cache = {
+        "x": x,
+        "a": a_list,
+        "h": h_list
+    }
+
+    return logits, cache
+

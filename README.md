@@ -12,6 +12,7 @@ python scaffold.py
 
 - [x] **1.** activate
 - [x] **2.** init_mlp
+- [x] **3.** mlp_forward
 
 ---
 
