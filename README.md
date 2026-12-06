@@ -22,6 +22,7 @@ python scaffold.py
 - [x] **10.** dae_loss_grads
 - [x] **11.** pretrain_stack
 - [x] **12.** linear_piece
+- [x] **13.** rescale_layers
 
 ---
 

@@ -1106,3 +1106,93 @@ def linear_piece(params, x):
 
     return A, c
 
+# Step 13 - rescale_layers
+def rescale_layers(params, alphas):
+    """
+    Rescale the weights and biases of a rectifier network.
+
+    For each layer i, the transformations are:
+
+        W'_i = W_i / alpha_i
+
+        b'_i = b_i / (alpha_1 * alpha_2 * ... * alpha_i)
+
+    The sign vectors remain unchanged, but are copied into the
+    new parameter dictionary.
+
+    Parameters
+    ----------
+    params : dict
+        Original network parameters containing:
+        - "W": List of weight matrices.
+        - "b": List of bias vectors.
+        - "s": List of hidden-layer sign vectors.
+
+    alphas : array_like
+        One positive scaling factor per layer, including the
+        output layer.
+
+    Returns
+    -------
+    dict
+        A new parameter dictionary containing:
+        - "W": Rescaled weight matrices.
+        - "b": Rescaled bias vectors.
+        - "s": Copies of the original sign vectors.
+
+    Notes
+    -----
+    The original parameters are not modified.
+
+    For a rectifier network, the resulting logits equal the
+    original logits divided by the product of all scaling factors.
+    When this product is 1, the network computes exactly the
+    same function.
+    """
+    # Convert scaling factors to float64.
+    alphas = np.asarray(alphas, dtype=np.float64)
+
+    # Retrieve the number of network layers.
+    n_layers = len(params["W"])
+
+    # Validate the number of scaling factors.
+    if alphas.ndim != 1 or len(alphas) != n_layers:
+        raise ValueError(
+            "alphas must contain exactly one scaling factor per layer."
+        )
+
+    # Scaling factors must be finite and strictly positive.
+    if not np.all(np.isfinite(alphas)) or np.any(alphas <= 0.0):
+        raise ValueError(
+            "All scaling factors must be finite and positive."
+        )
+
+    # Calculate cumulative products of the scaling factors.
+    cumulative_alphas = np.cumprod(alphas)
+
+    # Rescale each weight matrix by its corresponding alpha.
+    W_new = [
+        np.asarray(params["W"][i], dtype=np.float64) / alphas[i]
+        for i in range(n_layers)
+    ]
+
+    # Rescale each bias vector by the cumulative alpha product.
+    b_new = [
+        np.asarray(params["b"][i], dtype=np.float64)
+        / cumulative_alphas[i]
+        for i in range(n_layers)
+    ]
+
+    # Create independent copies of the original sign vectors.
+    s_new = [
+        np.array(sign, copy=True)
+        for sign in params["s"]
+    ]
+
+    # Return a new parameter dictionary.
+    return {
+        "W": W_new,
+        "b": b_new,
+        "s": s_new
+    }
+
