@@ -17,6 +17,7 @@ python scaffold.py
 - [x] **5.** softmax_nll
 - [x] **6.** mlp_backward
 - [x] **7.** train_supervised
+- [x] **8.** error_rate
 
 ---
 

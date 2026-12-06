@@ -564,3 +564,42 @@ def train_supervised(params, x, y, kind, lr, epochs, l1=0.0, batch=10, seed=0):
 
     return epoch_losses
 
+# Step 8 - error_rate
+def error_rate(params, x, y, kind):
+    """
+    Calculate the classification error rate of a neural network.
+
+    Predictions are made by selecting the class with the largest
+    output logit. In case of a tie, np.argmax selects the first class.
+
+    Parameters
+    ----------
+    params : dict
+        Network parameters containing weight matrices, biases,
+        and hidden-layer sign vectors.
+    x : array_like
+        Input examples of shape (n, d).
+    y : array_like
+        True integer class labels of shape (n,).
+    kind : str
+        Hidden activation function: "tanh", "softplus", or "rectifier".
+
+    Returns
+    -------
+    float
+        Fraction of examples whose predicted class differs
+        from the corresponding true label.
+    """
+    # Convert the true labels to a NumPy array.
+    y = np.asarray(y)
+
+    # Perform forward propagation to obtain the output logits.
+    logits, _ = mlp_forward(params, x, kind)
+
+    # Predict the class with the largest logit.
+    # np.argmax returns the first index when multiple values are tied.
+    predictions = np.argmax(logits, axis=1)
+
+    # Calculate the fraction of incorrect predictions.
+    return float(np.mean(predictions != y))
+
