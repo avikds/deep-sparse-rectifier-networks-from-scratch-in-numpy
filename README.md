@@ -14,6 +14,7 @@ python scaffold.py
 - [x] **2.** init_mlp
 - [x] **3.** mlp_forward
 - [x] **4.** hidden_sparsity
+- [x] **5.** softmax_nll
 
 ---
 

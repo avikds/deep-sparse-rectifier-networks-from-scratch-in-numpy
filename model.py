@@ -248,3 +248,63 @@ def hidden_sparsity(params, x, kind):
 
     return sparsity
 
+# Step 5 - softmax_nll
+def softmax_nll(logits, y):
+    """
+    Compute the mean negative log-likelihood loss and its gradient
+    with respect to the input logits.
+
+    Parameters
+    ----------
+    logits : array_like
+        Array of shape (n, c), containing the output logits for
+        n examples and c classes.
+    y : array_like
+        Integer class labels of shape (n,), with values ranging
+        from 0 to c - 1.
+
+    Returns
+    -------
+    loss : float
+        Mean negative log-likelihood over all examples.
+    dlogits : numpy.ndarray
+        Gradient of the mean loss with respect to logits,
+        having shape (n, c).
+    """
+    # Convert inputs to the appropriate NumPy data types.
+    logits = np.asarray(logits, dtype=np.float64)
+    y = np.asarray(y, dtype=np.int64)
+
+    # Subtract the maximum logit in each row for numerical stability.
+    # This prevents overflow when computing exponentials.
+    shifted_logits = logits - np.max(logits, axis=1, keepdims=True)
+
+    # Compute exponentials of the shifted logits.
+    exp_logits = np.exp(shifted_logits)
+
+    # Calculate softmax probabilities.
+    probabilities = (
+        exp_logits / np.sum(exp_logits, axis=1, keepdims=True)
+    )
+
+    # Compute log probabilities using the stable shifted logits.
+    log_probabilities = (
+        shifted_logits
+        - np.log(np.sum(exp_logits, axis=1, keepdims=True))
+    )
+
+    # Calculate the mean negative log-likelihood of the correct classes.
+    n = logits.shape[0]
+    loss = float(-np.mean(log_probabilities[np.arange(n), y]))
+
+    # Compute the gradient of the mean NLL loss with respect to logits.
+    dlogits = probabilities.copy()
+
+    # Subtract 1 from the probability of each correct class.
+    dlogits[np.arange(n), y] -= 1.0
+
+    # Average the gradients across all examples.
+    dlogits /= n
+
+    return loss, dlogits
+
