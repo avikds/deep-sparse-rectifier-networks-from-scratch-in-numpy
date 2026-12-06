@@ -213,3 +213,38 @@ def mlp_forward(params, x, kind):
 
     return logits, cache
 
+# Step 4 - hidden_sparsity
+def hidden_sparsity(params, x, kind):
+    """
+    Measure the fraction of exactly zero activations in each hidden layer.
+
+    Parameters
+    ----------
+    params : dict
+        Network parameters containing the weight matrices, biases,
+        and hidden-layer sign vectors.
+    x : array_like
+        Input examples of shape (n, d).
+    kind : str
+        Hidden activation function: "tanh", "softplus", or "rectifier".
+
+    Returns
+    -------
+    list of float
+        Fraction of exactly zero activations in each hidden layer,
+        ordered from the first hidden layer to the last.
+    """
+    # Perform a forward pass to obtain hidden-layer activations.
+    _, cache = mlp_forward(params, x, kind)
+
+    # Retrieve hidden-layer outputs after applying their sign vectors.
+    hidden_outputs = cache["h"]
+
+    # Calculate the fraction of exactly zero activations in each layer.
+    sparsity = [
+        float(np.mean(h == 0.0))
+        for h in hidden_outputs
+    ]
+
+    return sparsity
+
